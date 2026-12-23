@@ -1,0 +1,48 @@
+# Runs the web app, worker and AI service. Supabase runs separately (`supabase start`, or your hosted project).
+# Usage:  cp .env.example .env.local  # fill in values
+#         docker compose up --build
+#         docker compose --profile n8n up    # also starts n8n on :5678
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: web
+      args:
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY}
+    env_file: .env.local
+    environment:
+      AI_SERVICE_URL: http://ai:8000
+    ports: ["3000:3000"]
+    depends_on: [ai]
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: worker
+    env_file: .env.local
+    environment:
+      AI_SERVICE_URL: http://ai:8000
+    depends_on: [ai]
+    restart: unless-stopped
+
+  ai:
+    build: ./services/ai
+    env_file: .env.local
+    ports: ["8000:8000"]
+    restart: unless-stopped
+
+  n8n:
+    image: n8nio/n8n:latest
+    profiles: ["n8n"]
+    ports: ["5678:5678"]
+    environment:
+      N8N_SECURE_COOKIE: "false"
+      GENERIC_TIMEZONE: UTC
+    volumes:
+      - ./n8n-data:/home/node/.n8n
+    restart: unless-stopped
